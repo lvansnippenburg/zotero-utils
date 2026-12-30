@@ -619,6 +619,7 @@ ZoteroUtils = {
 
   // Built-in provider profiles. Every provider uses the same OpenAI-compatible scheme:
   // an endpoint (exposing /chat/completions), a model name and an API key / password.
+  // temperature and maxTokens are optional request parameters; an empty string omits them.
   DEFAULT_PROVIDERS: [
     {
       id: "gemini",
@@ -626,6 +627,8 @@ ZoteroUtils = {
       endpoint: "https://generativelanguage.googleapis.com/v1beta/openai",
       model: "gemini-flash-lite-latest",
       apiKey: "",
+      temperature: "0.7",
+      maxTokens: "2000",
     },
     {
       id: "mistral",
@@ -633,6 +636,8 @@ ZoteroUtils = {
       endpoint: "https://api.mistral.ai/v1",
       model: "mistral-small-latest",
       apiKey: "",
+      temperature: "0.7",
+      maxTokens: "2000",
     },
     {
       id: "local",
@@ -640,6 +645,8 @@ ZoteroUtils = {
       endpoint: "http://127.0.0.1:8000/v1",
       model: "",
       apiKey: "",
+      temperature: "0.7",
+      maxTokens: "2000",
     },
   ],
 
@@ -658,6 +665,9 @@ ZoteroUtils = {
             endpoint: String(p.endpoint || ""),
             model: String(p.model || ""),
             apiKey: String(p.apiKey || ""),
+            // Profiles saved before these fields existed keep the old hardcoded values
+            temperature: p.temperature === undefined ? "0.7" : String(p.temperature),
+            maxTokens: p.maxTokens === undefined ? "2000" : String(p.maxTokens),
           }));
         }
       }
@@ -703,6 +713,8 @@ ZoteroUtils = {
       endpoint,
       model: p.model.trim(),
       apiKey: p.apiKey.trim(),
+      temperature: p.temperature.trim(),
+      maxTokens: p.maxTokens.trim(),
       isLocal,
       // Only Gemini supports sending the native PDF (see callAPIPDF)
       isGemini: endpoint.includes("generativelanguage.googleapis.com"),
@@ -729,6 +741,8 @@ ZoteroUtils = {
       endpoint: $("zu-provider-endpoint"),
       model: $("zu-provider-model"),
       apiKey: $("zu-provider-apikey"),
+      temperature: $("zu-provider-temperature"),
+      maxTokens: $("zu-provider-maxtokens"),
     };
     if (!menulist || !popup) return;
 
@@ -780,7 +794,7 @@ ZoteroUtils = {
       const name = (input.value || "").trim();
       if (!ok || !name) return;
       const id = "custom-" + Date.now();
-      providers.push({ id, name, endpoint: "", model: "", apiKey: "" });
+      providers.push({ id, name, endpoint: "", model: "", apiKey: "", temperature: "0.7", maxTokens: "2000" });
       this.saveProviders(providers);
       select(id);
       fields.endpoint.focus();
@@ -806,6 +820,45 @@ ZoteroUtils = {
       headers["Authorization"] = "Bearer " + cfg.apiKey;
     }
     return headers;
+  },
+
+  // Adds the optional sampling parameters to a chat request body.
+  // Empty or non-numeric values are omitted, so providers that reject these
+  // parameters (e.g. Mistral 5 reasoning models) work by leaving the fields blank.
+  addSamplingParams(body, cfg) {
+    const temperature = parseFloat(cfg.temperature);
+    if (cfg.temperature !== "" && !isNaN(temperature)) {
+      body.temperature = temperature;
+    }
+    const maxTokens = parseInt(cfg.maxTokens, 10);
+    if (cfg.maxTokens !== "" && !isNaN(maxTokens)) {
+      body.max_tokens = maxTokens;
+    }
+    return body;
+  },
+
+  // Extracts plain text from a chat message. Reasoning models (e.g. Mistral 5)
+  // return content as an array of typed chunks ({type: "text" | "think" | ...,
+  // text: ...}) instead of a plain string; only text chunks are kept and
+  // reasoning traces are skipped.
+  getMessageText(message) {
+    const content = message && message.content;
+    if (typeof content === "string") {
+      return content.trim();
+    }
+    if (Array.isArray(content)) {
+      return content
+        .map((part) => {
+          if (typeof part === "string") return part;
+          if (part && typeof part.text === "string" && (!part.type || part.type === "text")) {
+            return part.text;
+          }
+          return "";
+        })
+        .join("")
+        .trim();
+    }
+    return "";
   },
 
   getErrorMessage(xhr) {
@@ -840,10 +893,9 @@ ZoteroUtils = {
           role: "user",
           content: prompt + "\n\n" + pdfText
         }
-      ],
-      temperature: 0.7,
-      max_tokens: 2000
+      ]
     };
+    this.addSamplingParams(requestBody, cfg);
 
     Zotero.getMainWindow().console.log("zotero-utils: posting text to " + label + " API");
 
@@ -877,9 +929,10 @@ ZoteroUtils = {
 
     const response = typeof xhr.response === "string" ? JSON.parse(xhr.response) : xhr.response;
 
-    if (response.choices && response.choices.length > 0 &&
-      response.choices[0].message && response.choices[0].message.content) {
-      return response.choices[0].message.content;
+    const message = response.choices && response.choices.length > 0 ? response.choices[0].message : null;
+    const summary = this.getMessageText(message);
+    if (summary) {
+      return summary;
     } else {
       Zotero.getMainWindow().console.log("zotero-utils: No summary received from " + label + " model.");
       Zotero.getMainWindow().console.log(
@@ -1039,10 +1092,9 @@ ZoteroUtils = {
             role: "user",
             content: prompt
           }
-        ],
-        temperature: 0.7,
-        max_tokens: 1000
+        ]
       };
+      this.addSamplingParams(requestBody, cfg);
 
       let xhr;
       try {
@@ -1068,11 +1120,13 @@ ZoteroUtils = {
 
       const response = typeof xhr.response === "string" ? JSON.parse(xhr.response) : xhr.response;
 
-      if (!response || !response.choices || response.choices.length === 0 || !response.choices[0].message?.content) {
+      const message = response && response.choices && response.choices.length > 0
+        ? response.choices[0].message
+        : null;
+      const translation = this.getMessageText(message);
+      if (!translation) {
         throw new Error("No translation received from " + label);
       }
-
-      const translation = response.choices[0].message.content.trim();
 
       // Save translation as the annotation comment
       annotationItem.annotationComment = translation;

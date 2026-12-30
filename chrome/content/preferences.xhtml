@@ -45,6 +45,26 @@
     </hbox>
 
     <hbox align="center" style="margin-bottom: 10px">
+      <label value="Temperature:" control="zu-provider-temperature" style="min-width: 120px" />
+      <html:input
+                id="zu-provider-temperature"
+                type="text"
+                placeholder="e.g. 0.7; leave empty to omit"
+                style="flex: 1"
+            />
+    </hbox>
+
+    <hbox align="center" style="margin-bottom: 10px">
+      <label value="Max tokens:" control="zu-provider-maxtokens" style="min-width: 120px" />
+      <html:input
+                id="zu-provider-maxtokens"
+                type="text"
+                placeholder="e.g. 2000; leave empty to omit"
+                style="flex: 1"
+            />
+    </hbox>
+
+    <hbox align="center" style="margin-bottom: 10px">
       <label value="Language:" control="ai-language" style="min-width: 120px" />
       <menulist id="ai-language" preference="extensions.zotero-utils.language">
         <menupopup>
@@ -58,7 +78,9 @@
       The selected provider is used for summaries and translations. Every provider needs an
       OpenAI-compatible endpoint (offering /chat/completions), a model name and an API key, which is
       sent as a Bearer token. A local server (127.0.0.1 / localhost) may be used without a key.
-      Changes are saved immediately.
+      Temperature and max tokens are optional: leave them empty to omit them from the request.
+      Some models (e.g. Mistral 5 reasoning models) reject these parameters and require both fields
+      to be empty. Changes are saved immediately.
     </description>
     <description style="margin-top: 6px">
       API keys: Gemini at https://aistudio.google.com/ and Mistral at https://console.mistral.ai/.

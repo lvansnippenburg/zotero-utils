@@ -1,5 +1,7 @@
 // AI provider settings
-// "providers" holds a JSON list of provider profiles ({id, name, endpoint, model, apiKey}).
+// "providers" holds a JSON list of provider profiles
+// ({id, name, endpoint, model, apiKey, temperature, maxTokens}).
+// temperature and maxTokens are optional request parameters; empty means they are not sent.
 // When empty, the built-in defaults (Gemini, Mistral, Local LLM) are used; see ZoteroUtils.DEFAULT_PROVIDERS.
 pref("extensions.zotero-utils.providers", "");
 // id of the selected provider profile

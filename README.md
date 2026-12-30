@@ -74,6 +74,7 @@ Run:
   - Local LLM: `http://127.0.0.1:8000/v1`
 - **Model name**: e.g. `gemini-flash-lite-latest`, `mistral-small-latest`, or the name your local server uses
 - **API key**: Sent as a Bearer token; optional for local servers (127.0.0.1 / localhost)
+- **Temperature** / **Max tokens**: Optional sampling parameters sent with each request. Leave empty to omit them — required for models that reject these parameters, such as Mistral 5 reasoning models (e.g. `mistral-5-nano`)
 - **Language**: Default language for summaries and translations
 
 ### Summary Settings
